@@ -1,0 +1,2 @@
+pyyaml>=6.0
+send2trash>=1.8

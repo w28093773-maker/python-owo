@@ -1,0 +1,305 @@
+# DiskScout 內建規則庫
+# match 條件為 AND;路徑樣式支援 ~ 與 ${ENV_VAR},* 可跨資料夾層級。
+# 順序:同一群組內由上而下,第一個命中者生效(路徑型規則自動排在名稱型前面)。
+# 注意:系統關鍵路徑由程式內寫死的保護清單處理,規則檔無法覆蓋。
+version: 1
+rules:
+
+  # ───────────── 開發工具 ─────────────
+  - id: node_modules
+    match: { name: node_modules, type: dir }
+    risk: safe
+    regen: true
+    label: Node.js 套件資料夾
+    explain: 專案安裝的相依套件,刪除後在專案目錄執行 npm install(或 yarn / pnpm install)即可重新產生。
+    hint: 專案已久沒使用,可放心清掉。
+    context:
+      inactive_days: 60
+      active_risk: caution
+      active_hint: 這個專案最近還在使用,刪除後需要重新安裝套件(要網路,也要花一些時間)。
+
+  - id: python_cache
+    match: { name: __pycache__, type: dir }
+    risk: safe
+    regen: true
+    label: Python 編譯快取
+    explain: Python 執行程式時自動產生的位元組碼快取,刪除後下次執行會自動重建。
+
+  - id: python_tool_cache
+    match: { name: [.pytest_cache, .mypy_cache, .ruff_cache, .ipynb_checkpoints], type: dir }
+    risk: safe
+    regen: true
+    label: Python 工具快取
+    explain: 測試、型別檢查或 Jupyter 工具產生的快取,刪除後下次執行會自動重建。
+
+  - id: python_venv
+    match: { name: [.venv, venv], type: dir }
+    risk: caution
+    regen: true
+    label: Python 虛擬環境
+    explain: 專案專用的 Python 套件環境。刪除後需要重新建立並安裝套件。
+    hint: 確認專案有 requirements.txt 或 pyproject.toml,再決定是否刪除。
+
+  - id: build_target
+    match: { name: target, type: dir, requires_sibling: [Cargo.toml, pom.xml] }
+    risk: safe
+    regen: true
+    label: 編譯輸出資料夾 (target)
+    explain: Rust 或 Maven 專案的編譯產物,刪除後重新編譯即可產生(第一次編譯會比較久)。
+    context:
+      inactive_days: 60
+      active_risk: caution
+      active_hint: 這個專案最近還在開發,刪除後下次編譯會花較多時間。
+
+  - id: js_framework_cache
+    match: { name: [.next, .nuxt, .svelte-kit, .parcel-cache], type: dir, requires_sibling: [package.json] }
+    risk: safe
+    regen: true
+    label: 前端框架建置快取
+    explain: Next.js、Nuxt 等框架的建置輸出與快取,重新執行 dev 或 build 會自動產生。
+
+  - id: git_dir
+    match: { name: .git, type: dir }
+    risk: danger
+    label: Git 版本紀錄
+    explain: 專案完整的版本歷史。刪除後所有提交紀錄都會消失,而且無法復原。
+    hint: 若只是想縮小體積,可在專案內執行 git gc,不要直接刪除。
+
+  - id: gradle_caches
+    match: { path_glob: "~/.gradle/caches", type: dir }
+    risk: safe
+    regen: true
+    label: Gradle 快取
+    explain: Gradle 下載的相依套件與建置快取,刪除後下次建置會重新下載。
+
+  - id: maven_repo
+    match: { path_glob: "~/.m2/repository", type: dir }
+    risk: caution
+    regen: true
+    label: Maven 本機套件庫
+    explain: Maven 下載過的相依套件。刪除後下次建置需重新下載,離線時會無法建置。
+
+  - id: npm_cache
+    match: { path_glob: ["~/.npm/_cacache", "${LOCALAPPDATA}/npm-cache"], type: dir }
+    risk: safe
+    regen: true
+    label: npm 下載快取
+    explain: npm 下載套件時留下的快取,刪除後不影響已安裝的專案。
+
+  - id: pip_cache
+    match: { path_glob: ["~/.cache/pip", "${LOCALAPPDATA}/pip/cache"], type: dir }
+    risk: safe
+    regen: true
+    label: pip 下載快取
+    explain: pip 下載套件時留下的快取,刪除後不影響已安裝的套件。
+
+  # ───────────── 使用者資料夾 ─────────────
+  - id: downloads_folder
+    match: { name: Downloads, type: dir, path_glob: ["~/Downloads"] }
+    risk: caution
+    label: 下載資料夾
+    explain: 瀏覽器與各種程式下載的檔案,裡面可能有你還需要的文件。
+    hint: 建議依大小排序,逐一確認再清理。
+
+  - id: installer_in_downloads
+    match:
+      type: file
+      under: ["~/Downloads"]
+      ext: [.exe, .msi, .msix, .dmg, .pkg, .iso, .deb, .rpm, .appimage, .apk]
+    risk: caution
+    label: 已下載的安裝檔
+    explain: 安裝程式安裝完成後通常就不再需要,但可能是日後重灌要用的。
+    hint: 確認軟體已安裝、且之後能再從官網下載,就可以清理。
+
+  # ───────────── 影音 / 遊戲 ─────────────
+  - id: adobe_media_cache
+    match: { name: [Media Cache Files, Media Cache, Peak Files], type: dir, path_glob: ["*/adobe/*"] }
+    risk: safe
+    regen: true
+    label: Adobe 影音快取
+    explain: Premiere / After Effects 預覽與波形快取,刪除後開啟專案時會自動重建(第一次載入會變慢)。
+
+  - id: resolve_cache
+    match: { name: [CacheClip, .gallery], type: dir, path_glob: ["*/davinci resolve/*", "*/blackmagic design/*"] }
+    risk: safe
+    regen: true
+    label: DaVinci Resolve 快取
+    explain: 剪輯軟體的預覽快取,刪除後會重新產生。
+
+  - id: steam_shader_cache
+    match: { name: shadercache, type: dir, path_glob: ["*/steamapps/*"] }
+    risk: safe
+    regen: true
+    label: Steam 著色器快取
+    explain: 遊戲編譯過的著色器快取,刪除後遊戲首次啟動可能稍微卡頓,之後會自動重建。
+
+  - id: steam_html_cache
+    match: { name: htmlcache, type: dir, path_glob: ["*/steam/*"] }
+    risk: safe
+    regen: true
+    label: Steam 內建瀏覽器快取
+    explain: Steam 商店與社群頁面的網頁快取,刪除後會自動重建。
+
+  - id: steam_games
+    match: { name: common, type: dir, path_glob: ["*/steamapps/common"] }
+    risk: caution
+    label: Steam 已安裝遊戲
+    explain: 所有 Steam 遊戲的本體檔案。直接刪資料夾會讓 Steam 狀態錯亂。
+    hint: 請在 Steam 內對遊戲按右鍵 > 管理 > 解除安裝。
+
+  - id: unreal_ddc
+    match: { name: DerivedDataCache, type: dir }
+    risk: safe
+    regen: true
+    label: Unreal Engine 衍生資料快取
+    explain: 引擎編譯貼圖與資產後的快取,刪除後會在開啟專案時重新產生(會花一些時間)。
+
+  # ───────────── Windows ─────────────
+  - id: win_user_temp
+    match: { path_glob: ["${LOCALAPPDATA}/Temp", "${TEMP}", "${TMP}"], type: dir, os: [windows] }
+    risk: safe
+    regen: true
+    label: 使用者暫存資料夾
+    explain: 程式執行時留下的暫存檔,通常可以安心清除;正在使用中的檔案會自動略過。
+
+  - id: win_inet_cache
+    match: { path_glob: ["${LOCALAPPDATA}/Microsoft/Windows/INetCache"], type: dir, os: [windows] }
+    risk: safe
+    regen: true
+    label: 網際網路暫存檔
+    explain: IE / Edge 舊式元件與部分程式的網頁快取,刪除後會自動重建。
+
+  - id: win_thumbnail_cache
+    match: { path_glob: ["${LOCALAPPDATA}/Microsoft/Windows/Explorer"], type: dir, os: [windows] }
+    risk: safe
+    regen: true
+    label: 縮圖與圖示快取
+    explain: 檔案總管的縮圖快取,刪除後會自動重新產生(資料夾第一次開啟時縮圖會慢一點)。
+
+  - id: win_gpu_shader_cache
+    match:
+      path_glob: ["${LOCALAPPDATA}/D3DSCache", "${LOCALAPPDATA}/NVIDIA/DXCache", "${LOCALAPPDATA}/NVIDIA/GLCache", "${LOCALAPPDATA}/AMD/DxCache"]
+      type: dir
+      os: [windows]
+    risk: safe
+    regen: true
+    label: 顯示卡著色器快取
+    explain: 遊戲與顯示驅動的著色器快取,刪除後會自動重建(遊戲首次載入可能稍慢)。
+
+  - id: win_browser_cache
+    match:
+      path_glob:
+        - "${LOCALAPPDATA}/Google/Chrome/User Data/*/Cache"
+        - "${LOCALAPPDATA}/Google/Chrome/User Data/*/Code Cache"
+        - "${LOCALAPPDATA}/Google/Chrome/User Data/*/GPUCache"
+        - "${LOCALAPPDATA}/Microsoft/Edge/User Data/*/Cache"
+        - "${LOCALAPPDATA}/Microsoft/Edge/User Data/*/Code Cache"
+        - "${LOCALAPPDATA}/Microsoft/Edge/User Data/*/GPUCache"
+      type: dir
+      os: [windows]
+    risk: safe
+    regen: true
+    label: 瀏覽器快取
+    explain: Chrome / Edge 的網頁快取,不含密碼、書籤與登入狀態。刪除後網頁第一次載入會稍慢。
+
+  - id: win_vscode_cache
+    match:
+      path_glob:
+        - "${APPDATA}/Code/Cache"
+        - "${APPDATA}/Code/CachedData"
+        - "${APPDATA}/Code/Code Cache"
+        - "${APPDATA}/Code/GPUCache"
+        - "${APPDATA}/Code/CachedExtensionVSIXs"
+      type: dir
+      os: [windows]
+    risk: safe
+    regen: true
+    label: VS Code 快取
+    explain: 編輯器的程式碼與擴充套件快取,刪除後會自動重建。
+
+  - id: win_old
+    match: { path_glob: ["${SYSTEMDRIVE}/Windows.old"], type: dir, os: [windows] }
+    risk: caution
+    label: 舊版 Windows 備份 (Windows.old)
+    explain: 大版本更新後保留的舊系統,可用來退回舊版。清除後就無法退回。
+    hint: 請用「設定 > 系統 > 儲存體 > 暫存檔案」勾選「先前的 Windows 安裝」來清理,不要手動刪除。
+
+  - id: win_appdata
+    match: { path_glob: ["${LOCALAPPDATA}", "${APPDATA}"], type: dir, os: [windows] }
+    risk: caution
+    label: 應用程式資料 (AppData)
+    explain: 各程式的設定、登入狀態與快取混在一起。整個刪除會讓很多程式被重置。
+    hint: 只清理上面已標示為快取的子資料夾,其他請勿動。
+
+  # ───────────── macOS ─────────────
+  - id: mac_caches_root
+    match: { path_glob: ["~/Library/Caches"], type: dir, os: [macos] }
+    risk: caution
+    label: 各 App 快取的集合
+    explain: 每個 App 的快取都放在這裡面的子資料夾,請從子資料夾逐一處理。
+
+  - id: mac_app_cache
+    match: { child_of: ["~/Library/Caches"], type: dir, os: [macos] }
+    risk: safe
+    regen: true
+    label: App 快取
+    explain: 該 App 的快取資料,刪除後會自動重建(需要重新下載或重新產生的資料,會讓 App 暫時變慢)。
+    hint: 該 App 正在執行時,建議先結束再清理。
+
+  - id: xcode_derived
+    match: { path_glob: ["~/Library/Developer/Xcode/DerivedData", "~/Library/Developer/Xcode/iOS DeviceSupport"], type: dir, os: [macos] }
+    risk: safe
+    regen: true
+    label: Xcode 建置與裝置支援快取
+    explain: Xcode 的編譯中間檔與裝置除錯符號,刪除後會自動重新產生。
+
+  - id: xcode_simulators
+    match: { path_glob: ["~/Library/Developer/CoreSimulator"], type: dir, os: [macos] }
+    risk: caution
+    regen: true
+    label: iOS 模擬器資料
+    explain: 模擬器裝置與其中的測試資料,刪除後模擬器內的資料會遺失。
+    hint: 建議使用 xcrun simctl delete unavailable 清理無用的模擬器。
+
+  - id: ios_backup
+    match: { path_glob: ["~/Library/Application Support/MobileSync/Backup"], type: dir, os: [macos] }
+    risk: caution
+    label: iPhone / iPad 備份
+    explain: 裝置的本機備份。刪除後無法還原,如果這是唯一的備份就會永久遺失。
+    hint: 確認裝置已有 iCloud 備份或不再需要,再處理。
+
+  - id: mac_trash
+    match: { path_glob: ["~/.Trash"], type: dir, os: [macos] }
+    risk: caution
+    label: 垃圾桶
+    explain: 你先前丟棄的檔案,清空後才會真正釋放空間。
+    hint: 請用 Finder 的「清空垃圾桶」。
+
+  # ───────────── Linux ─────────────
+  - id: linux_cache_root
+    match: { path_glob: ["~/.cache"], type: dir, os: [linux] }
+    risk: caution
+    label: 各程式快取的集合
+    explain: 各程式的快取都放在這裡面的子資料夾,請從子資料夾逐一處理。
+
+  - id: linux_app_cache
+    match: { child_of: ["~/.cache"], type: dir, os: [linux] }
+    risk: safe
+    regen: true
+    label: 程式快取
+    explain: 該程式的快取資料,刪除後會自動重建(有些會需要重新下載,例如模型或套件)。
+    hint: 該程式正在執行時,建議先結束再清理。
+
+  - id: flatpak_cache
+    match: { path_glob: ["~/.var/app/*/cache"], type: dir, os: [linux] }
+    risk: safe
+    regen: true
+    label: Flatpak 應用程式快取
+    explain: Flatpak 應用程式的快取,刪除後會自動重建。
+
+  - id: linux_trash
+    match: { path_glob: ["~/.local/share/Trash"], type: dir, os: [linux] }
+    risk: caution
+    label: 垃圾桶
+    explain: 你先前丟棄的檔案,清空後才會真正釋放空間。
+    hint: 請用檔案管理員的「清空垃圾桶」。
